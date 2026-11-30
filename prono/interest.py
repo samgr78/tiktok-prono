@@ -26,6 +26,10 @@ POPULARITY = {
     # Bundesliga
     "bayern": 10, "dortmund": 8, "leverkusen": 6, "leipzig": 5, "frankfurt": 4,
     "stuttgart": 4, "schalke": 4,
+    # Autres clubs habitués de la Ligue des champions
+    "benfica": 6, "porto": 6, "sporting": 5, "ajax": 6, "psv": 5, "feyenoord": 4,
+    "celtic": 5, "rangers": 4, "galatasaray": 5, "fenerbahce": 4, "brugge": 4,
+    "olympiacos": 4, "salzburg": 3, "shakhtar": 3,
 }
 
 # Derbys et classiques : (mot du club A, mot du club B)
@@ -42,7 +46,8 @@ DERBIES = [
     ("bayern", "dortmund"), ("dortmund", "schalke"),
 ]
 
-LEAGUE_BONUS = {"PL": 1.0, "PD": 0.5, "FL1": 0.5, "SA": 0.3, "BL1": 0.3}
+# Bonus par compétition : une soirée de C1 attire plus qu'un match de championnat
+LEAGUE_BONUS = {"CL": 3.0, "PL": 1.0, "PD": 0.5, "FL1": 0.5, "SA": 0.3, "BL1": 0.3}
 
 
 def _norm(name: str) -> str:

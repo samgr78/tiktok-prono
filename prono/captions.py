@@ -8,6 +8,7 @@ LEAGUE_TAGS = {
     "La Liga": ["laliga"],
     "Serie A": ["seriea"],
     "Bundesliga": ["bundesliga"],
+    "Champions League": ["championsleague", "ucl"],
 }
 BASE_TAGS = ["football", "soccer", "prediction", "footballprediction"]
 
