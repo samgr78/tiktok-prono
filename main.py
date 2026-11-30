@@ -7,6 +7,10 @@ Exemples :
     python main.py --days 7                        # 2 plus gros matchs par jour, 7 prochains jours
     python main.py --days 7 --publish              # … et programmation automatique
     python main.py --days 7 --publish --dry-run    # affiche la programmation sans rien publier
+
+Match saisi à la main (amical, Ligue des nations…) :
+    python main.py --home France --away Brésil --date 2026-12-05 --time 21:00 --winner France \
+                   --competition "International Friendly" --publish
 """
 import argparse
 import datetime as dt
@@ -17,7 +21,7 @@ import time
 from pathlib import Path
 
 from prono.captions import captions
-from prono.fixtures import DEFAULT_LEAGUES, demo_fixtures, fetch_upcoming, pick_top
+from prono.fixtures import DEFAULT_LEAGUES, demo_fixtures, fetch_upcoming, manual_fixture, pick_top
 from prono.games import GAMES
 from prono.palette import random_palette
 from prono.video import VideoWriter
@@ -106,12 +110,32 @@ def main():
     ap.add_argument("--publish", action="store_true", help="programmer sur TikTok + YouTube via Zernio")
     ap.add_argument("--dry-run", action="store_true", help="avec --publish : afficher sans publier")
     ap.add_argument("--out", default="output")
+    manual = ap.add_argument_group("match saisi à la main")
+    manual.add_argument("--home", help="équipe à domicile (ex. France)")
+    manual.add_argument("--away", help="équipe à l'extérieur (ex. Brésil)")
+    manual.add_argument("--time", type=dt.time.fromisoformat, help="heure du coup d'envoi (ex. 21:00)")
+    manual.add_argument("--winner", help="équipe qui doit gagner (sinon 50/50)")
+    manual.add_argument("--competition", default="International Friendly",
+                        help="nom affiché (ex. \"Nations League\")")
+    manual.add_argument("--home-code", help="code 3 lettres affiché dans la balle (ex. FRA)")
+    manual.add_argument("--away-code", help="code 3 lettres (ex. BRA)")
     args = ap.parse_args()
 
-    demo = args.demo or not os.environ.get("FOOTBALL_DATA_TOKEN")
-    if demo and not args.demo:
-        print("FOOTBALL_DATA_TOKEN absent : passage en mode démo")
-    by_day = select_matches(args.date, args.days, args.per_day, demo)
+    if args.home or args.away:
+        if not (args.home and args.away and args.time):
+            ap.error("un match manuel demande --home, --away et --time (et --date si ce n'est pas aujourd'hui)")
+        try:
+            fx = manual_fixture(args.home, args.away, args.date, args.time, args.winner,
+                                args.competition, args.home_code, args.away_code)
+        except ValueError as exc:
+            ap.error(str(exc))
+        by_day = {args.date: [fx]}
+        args.days = 1
+    else:
+        demo = args.demo or not os.environ.get("FOOTBALL_DATA_TOKEN")
+        if demo and not args.demo:
+            print("FOOTBALL_DATA_TOKEN absent : passage en mode démo")
+        by_day = select_matches(args.date, args.days, args.per_day, demo)
     if not by_day:
         print("Aucun match à venir sur la période dans les 5 grands championnats.")
         return

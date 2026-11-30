@@ -154,6 +154,32 @@ def fetch_fixtures(date: dt.date, leagues: dict[str, str], limit: int,
     return pick_top(fetch_upcoming(date, 1, leagues), limit).get(date, [])
 
 
+def manual_fixture(home: str, away: str, date: dt.date, time: dt.time, winner: str | None = None,
+                   competition: str = "Friendly", home_code: str | None = None,
+                   away_code: str | None = None) -> Fixture:
+    """Match saisi à la main (amical, Ligue des nations…).
+    winner : nom de l'équipe gagnante, ou "home"/"away"/"1"/"2" ; None = 50/50."""
+    import zlib
+    kickoff = dt.datetime.combine(date, time, PARIS)
+    forced = None
+    if winner:
+        w = winner.strip().lower()
+        if w in (home.lower(), "home", "1", "domicile"):
+            forced = 0
+        elif w in (away.lower(), "away", "2", "exterieur", "extérieur"):
+            forced = 1
+        else:
+            raise ValueError(f"vainqueur « {winner} » inconnu : indique « {home} » ou « {away} »")
+    # identifiant stable (même match = même id, donc pas de doublon), hors plage de l'API
+    fid = 800_000_000 + zlib.crc32(f"{home}|{away}|{date}".lower().encode()) % 100_000_000
+    prob = {0: 1.0, 1: 0.0, None: 0.5}[forced]
+    return Fixture(fid, competition, kickoff, home, away, prob, extra={
+        "code": "MANUAL", "home_tla": (home_code or "").upper() or None,
+        "away_tla": (away_code or "").upper() or None, "home_full": home, "away_full": away,
+        "interest": "manuel", "interest_reasons": ["match saisi à la main"], "forced_winner": forced,
+    })
+
+
 def demo_fixtures(date: dt.date) -> list[Fixture]:
     """Matchs fictifs pour tester sans clé API."""
     at = lambda h, m: dt.datetime.combine(date, dt.time(h, m), PARIS)
