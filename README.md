@@ -35,6 +35,19 @@ python main.py --demo                          # matchs fictifs, sans API
 python test_pipeline.py                        # test complet, étape par étape
 ```
 
+## Match saisi à la main
+
+Pour un match hors des compétitions suivies (amical, Ligue des nations…) :
+
+```bash
+python main.py --home France --away Brazil --date 2026-12-05 --time 21:00 \
+               --winner France --competition "International Friendly" \
+               --home-code FRA --away-code BRA --publish
+```
+
+`--winner` impose le vainqueur (sans lui : 50/50). `--home-code` / `--away-code`
+sont facultatifs (sinon les 3 premières lettres). `--game` choisit le mini-jeu.
+
 ## Choix des matchs
 
 Les volumes de paris ne sont pas publics : chaque match reçoit un **score

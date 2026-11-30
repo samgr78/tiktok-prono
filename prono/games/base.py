@@ -55,8 +55,11 @@ class Game(ABC):
 
     def run(self, writer) -> int:
         target = self.pick_winner()
+        # Vainqueur imposé (match saisi à la main) : on cherche plus longtemps
+        # et on n'accepte jamais une simulation avec le mauvais vainqueur.
+        forced = self.fixture.extra.get("forced_winner") is not None
         fallback = None
-        for _ in range(self.max_seed_tries):
+        for _ in range(self.max_seed_tries * (3 if forced else 1)):
             winner, data = self.simulate(self.rng.randrange(1_000_000_000))
             if winner is None:
                 continue
@@ -64,6 +67,9 @@ class Game(ABC):
                 self.render(data, winner, writer)
                 return winner
             fallback = fallback or (winner, data)
+        if forced:
+            raise RuntimeError(f"{self.name} : aucune simulation trouvée avec le vainqueur demandé, "
+                               "relance avec un autre jeu (--game)")
         if fallback is None:
             raise RuntimeError(f"{self.name} : aucune simulation exploitable")
         # Très improbable : on garde une simulation valide même si le vainqueur diffère
