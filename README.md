@@ -1,10 +1,13 @@
 # tiktok-prono
 
-Génère automatiquement des vidéos TikTok « prono du jour » : pour chaque match
-du jour, deux équipes s'affrontent dans un mini-jeu physique (course de billes,
-évasion d'anneaux, guerre de territoire, combat de balles armées). Le vainqueur
-est tiré selon la forme des équipes, puis la simulation est choisie pour que la
-physique produise ce résultat.
+Génère automatiquement des vidéos « prono » pour les matchs les plus suivis des
+5 grands championnats (Ligue 1, Premier League, La Liga, Serie A, Bundesliga),
+puis les programme sur TikTok et YouTube Shorts, chacune le jour de son match.
+
+Pour chaque match, deux équipes s'affrontent dans un mini-jeu physique (course de
+billes, évasion d'anneaux, guerre de territoire, combat de balles armées). Le
+vainqueur est tiré selon la forme des équipes, puis la simulation est choisie pour
+que la physique produise ce résultat.
 
 ## Installation (macOS)
 
@@ -13,32 +16,47 @@ brew install ffmpeg
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # puis renseigner FOOTBALL_DATA_TOKEN
+cp .env.example .env   # puis renseigner les clés
 ```
 
-Token gratuit : https://www.football-data.org/
+- Token football-data.org (gratuit) : https://www.football-data.org/
+- Clé Zernio (gratuit jusqu'à 2 comptes) : https://zernio.com — connecter le compte
+  TikTok et la chaîne YouTube dans le tableau de bord, puis créer une clé API.
 
 ## Utilisation
 
 ```bash
+python main.py --days 7 --publish --dry-run    # aperçu : matchs choisis + horaires, rien n'est publié
+python main.py --days 7 --publish              # génère et programme la semaine
+python main.py --days 7                        # génère seulement
+python -m prono.publish --days 7               # programme des vidéos déjà générées
 python main.py --demo                          # matchs fictifs, sans API
-python main.py                                 # matchs réels du jour
-python main.py --demo --limit 1 --game ball_battle
 python test_pipeline.py                        # test complet, étape par étape
 ```
 
-Jeux disponibles : `ball_race`, `ring_escape`, `color_war`, `ball_battle`
-(par défaut, un jeu au hasard par match).
+## Choix des matchs
 
-Les vidéos, leurs légendes et un `manifest.json` sont écrits dans `output/<date>/`.
+Les volumes de paris ne sont pas publics : chaque match reçoit un **score
+d'intérêt** (`prono/interest.py`) basé sur la popularité des clubs, les derbys et
+classiques, et le classement (chocs du haut de tableau). Les `MATCHES_PER_DAY`
+(2 par défaut) meilleurs matchs de chaque jour sont retenus.
+
+## Publication
+
+- Chaque vidéo est programmée `PUBLISH_HOURS_BEFORE` heures avant le coup d'envoi
+  (4 h par défaut, jamais avant 8 h le jour du match). Zernio publie à l'heure dite :
+  l'ordinateur peut être éteint.
+- Titres, descriptions et hashtags sont générés en anglais (`prono/captions.py`).
+- `output/<date>/manifest.json` garde l'identifiant de chaque post : relancer la
+  commande ne publie jamais deux fois la même vidéo.
 
 ## Police
 
 Pour un rendu plus « TikTok », déposer une police `.ttf` grasse dans
-`assets/fonts/` (par exemple Montserrat Black sur Google Fonts). Sinon, une
-police système grasse est utilisée (Arial Black sur Mac).
+`assets/fonts/` (par exemple Montserrat Black sur Google Fonts).
 
-## Automatisation
+## Automatisation GitHub
 
-`.github/workflows/daily.yml` génère les vidéos chaque matin sur GitHub Actions.
-Ajouter le secret `FOOTBALL_DATA_TOKEN` dans Settings → Secrets and variables → Actions.
+`.github/workflows/daily.yml` peut générer et programmer depuis GitHub Actions
+(secrets `FOOTBALL_DATA_TOKEN` et `ZERNIO_API_KEY`). Le lancement quotidien est
+désactivé par défaut pour éviter les doublons avec la commande locale.

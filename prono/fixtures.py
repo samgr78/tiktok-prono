@@ -1,20 +1,24 @@
-"""Récupère les matchs du jour via football-data.org (plan gratuit)."""
+"""Récupère les matchs à venir via football-data.org (plan gratuit)
+et choisit les plus intéressants de chaque jour."""
 import datetime as dt
 import math
 import os
 import time
+from collections import defaultdict
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 import requests
 
+from .interest import interest
+
 API_URL = "https://api.football-data.org/v4"
 PARIS = ZoneInfo("Europe/Paris")
+MAX_RANGE_DAYS = 10            # football-data.org limite la plage de dates à 10 jours
 
-# Codes football-data.org des compétitions suivies, par ordre de priorité
+# Les 5 grands championnats (codes football-data.org)
 DEFAULT_LEAGUES = {
     "FL1": "Ligue 1",
-    "CL": "Ligue des champions",
     "PL": "Premier League",
     "PD": "La Liga",
     "SA": "Serie A",
@@ -48,22 +52,24 @@ def _get(path: str, params: dict | None = None) -> dict:
     raise RuntimeError("football-data.org : trop de requêtes, réessaie plus tard")
 
 
-def _standings(code: str) -> dict[int, float]:
-    """Points par match de chaque équipe (1 requête par compétition)."""
+def _standings(code: str) -> dict[int, dict]:
+    """Par équipe : points par match et place au classement (1 requête par compétition)."""
     try:
         data = _get(f"competitions/{code}/standings")
     except Exception as exc:
         print(f"  ! classement indisponible pour {code}: {exc}")
         return {}
-    ppg = {}
+    table = {}
     for group in data.get("standings", []):
         if group.get("type") != "TOTAL":
             continue
         for row in group["table"]:
             played = row.get("playedGames") or 0
-            if played:
-                ppg[row["team"]["id"]] = row["points"] / played
-    return ppg
+            table[row["team"]["id"]] = {
+                "ppg": row["points"] / played if played else None,
+                "position": row.get("position"),
+            }
+    return table
 
 
 def _home_win_prob(home_ppg: float | None, away_ppg: float | None) -> float:
@@ -75,20 +81,23 @@ def _home_win_prob(home_ppg: float | None, away_ppg: float | None) -> float:
     return min(0.8, max(0.2, p))        # on garde toujours une part de suspense
 
 
-def fetch_fixtures(date: dt.date, leagues: dict[str, str], limit: int,
-                   with_predictions: bool = True) -> list[Fixture]:
-    # Un seul appel pour tous les matchs (dates en UTC, on filtre ensuite en heure de Paris)
+def fetch_upcoming(start: dt.date, days: int, leagues: dict[str, str] | None = None) -> list[Fixture]:
+    """Tous les matchs à venir sur [start, start + days[ (heure de Paris), avec
+    probabilité de victoire et score d'intérêt. 1 appel + 1 par championnat."""
+    leagues = leagues or DEFAULT_LEAGUES
+    days = max(1, min(days, MAX_RANGE_DAYS - 1))
     data = _get("matches", {
         "competitions": ",".join(leagues),
-        "dateFrom": date.isoformat(),
-        "dateTo": (date + dt.timedelta(days=1)).isoformat(),
+        "dateFrom": start.isoformat(),
+        "dateTo": (start + dt.timedelta(days=days)).isoformat(),   # dates UTC : +1 jour de marge
     })
+    end = start + dt.timedelta(days=days)
     fixtures, team_ids = [], {}
     for m in data.get("matches", []):
         if m["status"] not in ("SCHEDULED", "TIMED"):
             continue                    # match commencé, terminé ou reporté
         kickoff = dt.datetime.fromisoformat(m["utcDate"].replace("Z", "+00:00")).astimezone(PARIS)
-        if kickoff.date() != date:
+        if not start <= kickoff.date() < end:
             continue
         code = m["competition"]["code"]
         home, away = m["homeTeam"], m["awayTeam"]
@@ -98,29 +107,57 @@ def fetch_fixtures(date: dt.date, leagues: dict[str, str], limit: int,
             kickoff=kickoff,
             home=home.get("shortName") or home["name"],
             away=away.get("shortName") or away["name"],
-            extra={"code": code, "home_tla": home.get("tla"), "away_tla": away.get("tla")},
+            extra={"code": code, "home_tla": home.get("tla"), "away_tla": away.get("tla"),
+                   "home_full": home["name"], "away_full": away["name"]},
         ))
         team_ids[m["id"]] = (home["id"], away["id"])
 
-    order = list(leagues)
-    fixtures.sort(key=lambda f: (order.index(f.extra["code"]) if f.extra["code"] in order else 99,
-                                 f.kickoff))
-    fixtures = fixtures[:limit]
-
-    if with_predictions:
-        tables = {code: _standings(code) for code in {f.extra["code"] for f in fixtures}}
-        for f in fixtures:
-            h, a = team_ids[f.id]
-            table = tables[f.extra["code"]]
-            f.home_win_prob = _home_win_prob(table.get(h), table.get(a))
+    tables = {code: _standings(code) for code in {f.extra["code"] for f in fixtures}}
+    for f in fixtures:
+        h, a = team_ids[f.id]
+        table = tables.get(f.extra["code"], {})
+        th, ta = table.get(h, {}), table.get(a, {})
+        f.home_win_prob = _home_win_prob(th.get("ppg"), ta.get("ppg"))
+        f.extra["home_pos"], f.extra["away_pos"] = th.get("position"), ta.get("position")
+        score, reasons = interest(f.extra["home_full"], f.extra["away_full"], f.extra["code"],
+                                  th.get("position"), ta.get("position"))
+        f.extra["interest"], f.extra["interest_reasons"] = score, reasons
     return fixtures
+
+
+def pick_top(fixtures: list[Fixture], per_day: int) -> dict[dt.date, list[Fixture]]:
+    """Garde les `per_day` matchs les plus intéressants de chaque jour."""
+    by_day = defaultdict(list)
+    for f in fixtures:
+        by_day[f.kickoff.date()].append(f)
+    return {d: sorted(fs, key=lambda f: -f.extra.get("interest", 0))[:per_day]
+            for d, fs in sorted(by_day.items())}
+
+
+def fetch_fixtures(date: dt.date, leagues: dict[str, str], limit: int,
+                   with_predictions: bool = True) -> list[Fixture]:
+    """Matchs les plus intéressants d'un jour donné (compatibilité test_pipeline)."""
+    return pick_top(fetch_upcoming(date, 1, leagues), limit).get(date, [])
 
 
 def demo_fixtures(date: dt.date) -> list[Fixture]:
     """Matchs fictifs pour tester sans clé API."""
     at = lambda h, m: dt.datetime.combine(date, dt.time(h, m), PARIS)
-    return [
-        Fixture(900001, "Ligue 1", at(21, 0), "PSG", "Marseille", 0.68),
-        Fixture(900002, "Premier League", at(17, 30), "Arsenal", "Chelsea", 0.57),
-        Fixture(900003, "La Liga", at(18, 30), "Real Madrid", "Atleti", 0.6),
+    demo = [
+        (900001, "Ligue 1", "FL1", at(21, 0), "PSG", "Marseille", "Paris Saint-Germain FC",
+         "Olympique de Marseille", 0.68, "PSG", "MAR"),
+        (900002, "Premier League", "PL", at(17, 30), "Arsenal", "Chelsea", "Arsenal FC",
+         "Chelsea FC", 0.57, "ARS", "CHE"),
+        (900003, "La Liga", "PD", at(18, 30), "Real Madrid", "Atleti", "Real Madrid CF",
+         "Club Atlético de Madrid", 0.6, "RMA", "ATM"),
+        (900004, "Bundesliga", "BL1", at(15, 30), "Mainz", "Augsburg", "1. FSV Mainz 05",
+         "FC Augsburg", 0.55, "M05", "FCA"),
     ]
+    out = []
+    for fid, league, code, ko, h, a, hf, af, p, ht, at_ in demo:
+        fid += date.toordinal() % 1000 * 10        # ids différents d'un jour à l'autre
+        score, reasons = interest(hf, af, code)
+        out.append(Fixture(fid, league, ko, h, a, p, extra={
+            "code": code, "home_tla": ht, "away_tla": at_, "home_full": hf, "away_full": af,
+            "interest": score, "interest_reasons": reasons}))
+    return out

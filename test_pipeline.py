@@ -91,7 +91,7 @@ def main():
     print(f"  {OK} {len(upcoming)} match(s) à venir trouvé(s)")
     if not upcoming:
         fail("aucun match à venir (trêve internationale ?)",
-             f"relance avec --days 10, ou teste le rendu avec : python main.py --demo")
+             "relance avec --days 10, ou teste le rendu avec : python main.py --demo")
     first = min(upcoming, key=lambda m: m["utcDate"])
     match_date = dt.datetime.fromisoformat(first["utcDate"].replace("Z", "+00:00")) \
         .astimezone(F.PARIS).date()
