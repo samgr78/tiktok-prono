@@ -1,7 +1,8 @@
 # tiktok-prono
 
 Génère automatiquement des vidéos « prono » pour les matchs les plus suivis des
-5 grands championnats (Ligue 1, Premier League, La Liga, Serie A, Bundesliga),
+5 grands championnats (Ligue 1, Premier League, La Liga, Serie A, Bundesliga)
+et de la Ligue des champions,
 puis les programme sur TikTok et YouTube Shorts, chacune le jour de son match.
 
 Pour chaque match, deux équipes s'affrontent dans un mini-jeu physique (course de
@@ -38,7 +39,8 @@ python test_pipeline.py                        # test complet, étape par étape
 
 Les volumes de paris ne sont pas publics : chaque match reçoit un **score
 d'intérêt** (`prono/interest.py`) basé sur la popularité des clubs, les derbys et
-classiques, et le classement (chocs du haut de tableau). Les `MATCHES_PER_DAY`
+classiques, le classement (chocs du haut de tableau) et un bonus pour les
+soirées de Ligue des champions. Les `MATCHES_PER_DAY`
 (2 par défaut) meilleurs matchs de chaque jour sont retenus.
 
 ## Publication

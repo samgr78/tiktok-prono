@@ -17,13 +17,15 @@ PARIS = ZoneInfo("Europe/Paris")
 MAX_RANGE_DAYS = 10            # football-data.org limite la plage de dates à 10 jours
 
 # Les 5 grands championnats (codes football-data.org)
-DEFAULT_LEAGUES = {
+DOMESTIC_LEAGUES = {
     "FL1": "Ligue 1",
     "PL": "Premier League",
     "PD": "La Liga",
     "SA": "Serie A",
     "BL1": "Bundesliga",
 }
+# Compétitions suivies : les 5 championnats + la Ligue des champions
+DEFAULT_LEAGUES = {**DOMESTIC_LEAGUES, "CL": "Champions League"}
 
 
 @dataclass
@@ -112,12 +114,24 @@ def fetch_upcoming(start: dt.date, days: int, leagues: dict[str, str] | None = N
         ))
         team_ids[m["id"]] = (home["id"], away["id"])
 
-    tables = {code: _standings(code) for code in {f.extra["code"] for f in fixtures}}
+    codes = {f.extra["code"] for f in fixtures}
+    if "CL" in codes:
+        codes |= set(DOMESTIC_LEAGUES)      # forme en championnat des clubs engagés en C1
+    tables = {code: _standings(code) for code in codes}
+    domestic = {}
+    for code in DOMESTIC_LEAGUES:
+        domestic.update(tables.get(code, {}))
     for f in fixtures:
         h, a = team_ids[f.id]
         table = tables.get(f.extra["code"], {})
         th, ta = table.get(h, {}), table.get(a, {})
-        f.home_win_prob = _home_win_prob(th.get("ppg"), ta.get("ppg"))
+        ppg_h, ppg_a = th.get("ppg"), ta.get("ppg")
+        if f.extra["code"] == "CL":
+            # La phase de C1 ne compte que 8 matchs : on préfère la forme en championnat
+            # (5 grands championnats), sinon le classement de la C1.
+            ppg_h = domestic.get(h, {}).get("ppg") or ppg_h
+            ppg_a = domestic.get(a, {}).get("ppg") or ppg_a
+        f.home_win_prob = _home_win_prob(ppg_h, ppg_a)
         f.extra["home_pos"], f.extra["away_pos"] = th.get("position"), ta.get("position")
         score, reasons = interest(f.extra["home_full"], f.extra["away_full"], f.extra["code"],
                                   th.get("position"), ta.get("position"))
@@ -152,6 +166,8 @@ def demo_fixtures(date: dt.date) -> list[Fixture]:
          "Club Atlético de Madrid", 0.6, "RMA", "ATM"),
         (900004, "Bundesliga", "BL1", at(15, 30), "Mainz", "Augsburg", "1. FSV Mainz 05",
          "FC Augsburg", 0.55, "M05", "FCA"),
+        (900005, "Champions League", "CL", at(21, 0), "Bayern", "Benfica", "FC Bayern München",
+         "Sport Lisboa e Benfica", 0.7, "FCB", "SLB"),
     ]
     out = []
     for fid, league, code, ko, h, a, hf, af, p, ht, at_ in demo:
