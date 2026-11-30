@@ -102,10 +102,12 @@ def fetch_upcoming(start: dt.date, days: int, leagues: dict[str, str] | None = N
         if not start <= kickoff.date() < end:
             continue
         code = m["competition"]["code"]
+        if code not in leagues:
+            continue                    # l'API renvoie parfois d'autres compétitions (ex. Championship)
         home, away = m["homeTeam"], m["awayTeam"]
         fixtures.append(Fixture(
             id=m["id"],
-            league=leagues.get(code, m["competition"]["name"]),
+            league=leagues[code],
             kickoff=kickoff,
             home=home.get("shortName") or home["name"],
             away=away.get("shortName") or away["name"],

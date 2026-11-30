@@ -30,6 +30,13 @@ class ZernioError(RuntimeError):
     pass
 
 
+def _id_of(value):
+    """Zernio renvoie parfois un identifiant seul, parfois l'objet complet ({"_id": …, "name": …})."""
+    if isinstance(value, dict):
+        return value.get("_id") or value.get("id")
+    return value
+
+
 class Zernio:
     def __init__(self, api_key: str | None = None):
         self.key = api_key or os.environ.get("ZERNIO_API_KEY", "")
@@ -60,7 +67,7 @@ class Zernio:
         found = {}
         for acc in data.get("accounts", []):
             if acc.get("isActive", True) and acc.get("platform") in ("tiktok", "youtube"):
-                found.setdefault(acc["platform"], acc)
+                found.setdefault(acc["platform"], {**acc, "_id": _id_of(acc.get("_id"))})
         for platform in ("tiktok", "youtube"):
             forced = os.environ.get(f"ZERNIO_{platform.upper()}_ACCOUNT_ID")
             if forced:
@@ -117,7 +124,7 @@ class Zernio:
                 "video_made_with_ai": False,
             },
         }
-        profile = next((a.get("profileId") for a in accounts.values() if a.get("profileId")), None)
+        profile = next((_id_of(a.get("profileId")) for a in accounts.values() if a.get("profileId")), None)
         if profile:
             body["profileId"] = profile
         if when is None:
