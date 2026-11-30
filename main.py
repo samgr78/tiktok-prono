@@ -1,9 +1,12 @@
-"""Génère les vidéos « prono du jour » pour les matchs d'aujourd'hui.
+"""Génère les vidéos « prono » des matchs les plus suivis, et peut les programmer
+sur TikTok + YouTube Shorts (via Zernio), chacune le jour de son match.
 
 Exemples :
-    python main.py --demo                 # sans clé API, matchs fictifs
-    python main.py                        # matchs réels (FOOTBALL_DATA_TOKEN requis)
-    python main.py --date 2026-11-12 --limit 3
+    python main.py --demo                          # matchs fictifs, sans API
+    python main.py                                 # 2 plus gros matchs du jour
+    python main.py --days 7                        # 2 plus gros matchs par jour, 7 prochains jours
+    python main.py --days 7 --publish              # … et programmation automatique
+    python main.py --days 7 --publish --dry-run    # affiche la programmation sans rien publier
 """
 import argparse
 import datetime as dt
@@ -13,15 +16,11 @@ import random
 import time
 from pathlib import Path
 
-from prono.fixtures import DEFAULT_LEAGUES, demo_fixtures, fetch_fixtures
+from prono.captions import captions
+from prono.fixtures import DEFAULT_LEAGUES, demo_fixtures, fetch_upcoming, pick_top
 from prono.games import GAMES
 from prono.palette import random_palette
 from prono.video import VideoWriter
-
-HASHTAGS = {
-    "Ligue 1": "#ligue1", "Premier League": "#premierleague", "La Liga": "#laliga",
-    "Serie A": "#seriea", "Bundesliga": "#bundesliga", "Ligue des champions": "#ucl",
-}
 
 
 def load_dotenv(path=".env"):
@@ -36,48 +35,41 @@ def load_dotenv(path=".env"):
 
 
 def caption(fx) -> str:
-    tag = HASHTAGS.get(fx.league, "")
-    return (f"🔮 {fx.home} vs {fx.away} : qui gagne ce soir ? Réponse à la fin 👀\n"
-            f"{fx.league} • {fx.kickoff:%H:%M}\n"
-            f"#prono #pronostic #football #foot {tag}").strip()
+    """Description TikTok (gardé pour test_pipeline.py)."""
+    return captions(fx)["tiktok_description"]
 
 
-def main():
-    load_dotenv()
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--date", type=dt.date.fromisoformat, default=dt.date.today())
-    ap.add_argument("--limit", type=int, default=int(os.environ.get("MAX_VIDEOS", 5)))
-    ap.add_argument("--game", choices=list(GAMES) + ["random"], default="random")
-    ap.add_argument("--demo", action="store_true", help="matchs fictifs, sans API")
-    ap.add_argument("--out", default="output")
-    args = ap.parse_args()
-
-    if args.demo or not os.environ.get("FOOTBALL_DATA_TOKEN"):
-        if not args.demo:
-            print("FOOTBALL_DATA_TOKEN absent : passage en mode démo")
-        fixtures = demo_fixtures(args.date)[: args.limit]
+def select_matches(start: dt.date, days: int, per_day: int, demo: bool) -> dict:
+    if demo:
+        all_fx = [f for i in range(days) for f in demo_fixtures(start + dt.timedelta(days=i))]
     else:
-        fixtures = fetch_fixtures(args.date, DEFAULT_LEAGUES, args.limit)
+        all_fx = fetch_upcoming(start, days, DEFAULT_LEAGUES)
+    return pick_top(all_fx, per_day)
 
-    if not fixtures:
-        print("Aucun match à venir aujourd'hui dans les compétitions suivies.")
-        return
 
-    out_dir = Path(args.out) / args.date.isoformat()
+def render_day(day: dt.date, fixtures, out: Path, game_choice: str) -> list[dict]:
+    """Génère les vidéos d'un jour et met à jour son manifest.json."""
+    out_dir = out / day.isoformat()
     out_dir.mkdir(parents=True, exist_ok=True)
-    manifest = []
+    manifest_path = out_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else []
+    known = {e["fixture_id"]: e for e in manifest}
 
-    for fx in fixtures:
-        # Graine propre à chaque match : couleurs + parcours différents à chaque vidéo,
+    for k, fx in enumerate(fixtures):
+        old = known.get(fx.id)
+        if old and (out_dir / old["video"]).exists():
+            print(f"= {fx.home} vs {fx.away} : vidéo déjà générée ({old['video']})")
+            continue
+        # Graine propre à chaque match : couleurs, jeu et parcours différents à chaque vidéo,
         # mais reproductibles si on relance le script pour le même match.
-        rng = random.Random(f"{fx.id}-{args.date}")
-        game_name = rng.choice(list(GAMES)) if args.game == "random" else args.game
+        rng = random.Random(f"{fx.id}-{day}")
+        game_name = rng.choice(list(GAMES)) if game_choice == "random" else game_choice
         game = GAMES[game_name](fx, random_palette(rng), rng)
 
         stem = f"{fx.id}_{game_name}"
         video_path = out_dir / f"{stem}.mp4"
-        print(f"▶ {fx.home} vs {fx.away} ({fx.league}) – {game_name}, "
-              f"proba domicile {fx.home_win_prob:.0%}")
+        print(f"▶ {fx.kickoff:%d/%m %H:%M}  {fx.home} vs {fx.away} ({fx.league}) – {game_name}, "
+              f"intérêt {fx.extra.get('interest', '?')}, proba domicile {fx.home_win_prob:.0%}")
         t0 = time.time()
         writer = VideoWriter(str(video_path))
         try:
@@ -87,19 +79,60 @@ def main():
         winner_name = (fx.home, fx.away)[winner]
         print(f"  ✓ {video_path} ({time.time() - t0:.0f}s) – prono : {winner_name}")
 
-        text = caption(fx)
-        (out_dir / f"{stem}.txt").write_text(text, encoding="utf-8")
-        manifest.append({
+        texts = captions(fx, hook_index=fx.id + k)
+        (out_dir / f"{stem}.txt").write_text(
+            f"{texts['youtube_title']}\n\n{texts['tiktok_description']}", encoding="utf-8")
+        entry = {
             "fixture_id": fx.id, "league": fx.league, "kickoff": fx.kickoff.isoformat(),
             "home": fx.home, "away": fx.away, "home_win_prob": fx.home_win_prob,
-            "game": game_name, "prediction": winner_name,
-            "video": video_path.name, "caption": text,
-        })
+            "interest": fx.extra.get("interest"), "game": game_name, "prediction": winner_name,
+            "video": video_path.name, **texts,
+        }
+        manifest = [e for e in manifest if e["fixture_id"] != fx.id] + [entry]
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return manifest
 
-    # Le manifest servira à la publication auto et au bilan « prono vs résultat réel »
-    (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"\n{len(manifest)} vidéo(s) dans {out_dir}/")
+
+def main():
+    load_dotenv()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--date", type=dt.date.fromisoformat, default=dt.date.today(),
+                    help="premier jour (par défaut aujourd'hui)")
+    ap.add_argument("--days", type=int, default=1, help="nombre de jours à couvrir (max 9)")
+    ap.add_argument("--per-day", type=int, default=int(os.environ.get("MATCHES_PER_DAY", 2)),
+                    help="matchs par jour (les plus suivis)")
+    ap.add_argument("--game", choices=list(GAMES) + ["random"], default="random")
+    ap.add_argument("--demo", action="store_true", help="matchs fictifs, sans API")
+    ap.add_argument("--publish", action="store_true", help="programmer sur TikTok + YouTube via Zernio")
+    ap.add_argument("--dry-run", action="store_true", help="avec --publish : afficher sans publier")
+    ap.add_argument("--out", default="output")
+    args = ap.parse_args()
+
+    demo = args.demo or not os.environ.get("FOOTBALL_DATA_TOKEN")
+    if demo and not args.demo:
+        print("FOOTBALL_DATA_TOKEN absent : passage en mode démo")
+    by_day = select_matches(args.date, args.days, args.per_day, demo)
+    if not by_day:
+        print("Aucun match à venir sur la période dans les 5 grands championnats.")
+        return
+
+    print("Matchs retenus :")
+    for day, fixtures in by_day.items():
+        for fx in fixtures:
+            reasons = ", ".join(fx.extra.get("interest_reasons", []))
+            print(f"  {day:%d/%m}  {fx.home} vs {fx.away} ({fx.league}) — intérêt "
+                  f"{fx.extra.get('interest')} : {reasons}")
+    print()
+
+    out = Path(args.out)
+    for day, fixtures in by_day.items():
+        render_day(day, fixtures, out, args.game)
+
+    if args.publish:
+        from prono.publish import publish_range
+        print("\nProgrammation sur Zernio…")
+        n = publish_range(out, args.date, args.days, dry_run=args.dry_run)
+        print(f"\n{n} vidéo(s) programmée(s).")
 
 
 if __name__ == "__main__":
