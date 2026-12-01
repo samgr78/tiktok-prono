@@ -106,10 +106,10 @@ def veil(surf, alpha):
 def intro(surf, p, subtitle, f, fx_=None):
     veil(surf, 150)
     k = min(1.0, f / 10)
-    glow_text(surf, "PRONO", int(150 * (0.7 + 0.3 * k)), p.accent, (WIDTH // 2, 640))
+    glow_text(surf, "MATCH", int(150 * (0.7 + 0.3 * k)), p.accent, (WIDTH // 2, 640))
     glow_text(surf, "DU JOUR", int(110 * (0.7 + 0.3 * k)), p.accent, (WIDTH // 2, 770))
     _pill(surf, subtitle.upper(), 40, (WIDTH // 2, 900), (10, 10, 20), p.neon)
-    draw_text(surf, "Simulation basée sur la forme des équipes", 30, (210, 210, 220),
+    draw_text(surf, "Un mini-jeu, deux équipes, un seul vainqueur", 30, (210, 210, 220),
               (WIDTH // 2, 990))
 
 
@@ -151,9 +151,9 @@ def outro(surf, fx_, p, winner, f):
     fx.draw_ball(surf, color, (WIDTH // 2, card.top + 270), int(95 * ease) + 5, label, int(60 * ease) + 8)
     size = fit_size(name.upper(), card.width - 80, 96)
     draw_text(surf, name.upper(), size, WHITE, (WIDTH // 2, card.top + 440), outline=BLACK, outline_px=4)
-    draw_text(surf, "Notre prono pour ce match", 34, (220, 220, 230), (WIDTH // 2, card.top + 520))
+    draw_text(surf, "remporte le mini-jeu !", 34, (220, 220, 230), (WIDTH // 2, card.top + 520))
     if f > 12:
-        _pill(surf, "Abonne-toi pour les pronos de demain", 34, (WIDTH // 2, card.bottom + 70),
+        _pill(surf, "Abonne-toi pour les matchs de demain", 34, (WIDTH // 2, card.bottom + 70),
               (10, 10, 20), p.accent)
 
 

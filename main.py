@@ -1,4 +1,4 @@
-"""Génère les vidéos « prono » des matchs les plus suivis, et peut les programmer
+"""Génère les vidéos mini-jeux des matchs les plus suivis, et peut les programmer
 sur TikTok + YouTube Shorts (via Zernio), chacune le jour de son match.
 
 Exemples :
@@ -24,7 +24,7 @@ from prono.captions import captions
 from prono.fixtures import DEFAULT_LEAGUES, demo_fixtures, fetch_upcoming, manual_fixture, pick_top
 from prono.games import GAMES
 from prono.palette import random_palette
-from prono.video import VideoWriter
+from prono.render import make_video
 
 
 def load_dotenv(path=".env"):
@@ -75,15 +75,11 @@ def render_day(day: dt.date, fixtures, out: Path, game_choice: str) -> list[dict
         print(f"▶ {fx.kickoff:%d/%m %H:%M}  {fx.home} vs {fx.away} ({fx.league}) – {game_name}, "
               f"intérêt {fx.extra.get('interest', '?')}, proba domicile {fx.home_win_prob:.0%}")
         t0 = time.time()
-        writer = VideoWriter(str(video_path))
-        try:
-            winner = game.run(writer)
-        finally:
-            writer.close()
+        winner = make_video(game, video_path)
         winner_name = (fx.home, fx.away)[winner]
-        print(f"  ✓ {video_path} ({time.time() - t0:.0f}s) – prono : {winner_name}")
+        print(f"  ✓ {video_path} ({time.time() - t0:.0f}s) – vainqueur : {winner_name}")
 
-        texts = captions(fx, hook_index=fx.id + k)
+        texts = captions(fx, hook_index=fx.id + k, game=game_name)
         (out_dir / f"{stem}.txt").write_text(
             f"{texts['youtube_title']}\n\n{texts['tiktok_description']}", encoding="utf-8")
         entry = {

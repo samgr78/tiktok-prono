@@ -1,6 +1,6 @@
 # tiktok-prono
 
-Génère automatiquement des vidéos « prono » pour les matchs les plus suivis des
+Génère automatiquement des vidéos de mini-jeux pour les matchs les plus suivis des
 5 grands championnats (Ligue 1, Premier League, La Liga, Serie A, Bundesliga)
 et de la Ligue des champions,
 puis les programme sur TikTok et YouTube Shorts, chacune le jour de son match.
@@ -64,6 +64,21 @@ soirées de Ligue des champions. Les `MATCHES_PER_DAY`
 - Titres, descriptions et hashtags sont générés en anglais (`prono/captions.py`).
 - `output/<date>/manifest.json` garde l'identifiant de chaque post : relancer la
   commande ne publie jamais deux fois la même vidéo.
+
+## Son
+
+Chaque vidéo a une bande-son générée par le code (`prono/audio.py`) : musique de
+fond (tempo et accords variés d'une vidéo à l'autre) et bruitages synchronisés
+(rebonds en notes de musique, coups, clashs, captures, anneaux brisés, compte à
+rebours, fanfare). Aucun fichier externe, donc aucun souci de droits. Le volume
+est normalisé à -14 LUFS.
+
+## Règles des plateformes
+
+TikTok supprime les contenus assimilés aux jeux d'argent. Les vidéos et les
+textes ne doivent donc contenir **aucun vocabulaire de paris** (pronostic,
+prediction, tips, cotes, bet…) : ce sont des mini-jeux de divertissement.
+Garder cette règle en modifiant `prono/hud.py` ou `prono/captions.py`.
 
 ## Police
 

@@ -10,22 +10,43 @@ Pour créer un jeu, il suffit d'implémenter :
   - draw_frame(surf, data, idx)       dessine l'image n° idx de la partie
   - leader(data, idx)                 0 / 1 / None : qui mène à cette image
 data contient "frames" (une entrée par image), "end_frame" (image où le
-vainqueur est connu) et, en option, "banners" : [(image, texte, couleur)]
-pour les moments de tension. L'habillage (intro, 3-2-1, ralenti final,
+vainqueur est connu) et, en option :
+  - "banners" : [(image, texte, couleur)] pour les moments de tension ;
+  - "sfx" : {image: [(son, équipe, volume)]} pour les bruitages
+    (sons : bounce, pop, hit, clash, shatter, tick, finish — voir audio.py). L'habillage (intro, 3-2-1, ralenti final,
 résultat) est géré ici, identique pour tous les jeux.
 """
+import math
 import random
 from abc import ABC, abstractmethod
 
 import pygame
 
 from .. import hud
+from ..audio import Soundtrack
 from ..fixtures import Fixture
 from ..palette import Palette
 from ..video import FPS, HEIGHT, WIDTH
 
 INTRO_S, COUNTDOWN_S, OUTRO_S = 2.5, 2.4, 3.5
-SLOWMO_S = 1.2           # les dernières secondes avant la victoire passent au ralenti x0.5
+
+
+def detect_bounces(prev, balls, gravity, frame_dt, threshold=160.0):
+    """Repère les rebonds (changement brusque de vitesse, hors gravité) entre deux images.
+    Renvoie (événements sonores, vitesses actuelles à passer à l'appel suivant)."""
+    events, now = [], []
+    for i, b in enumerate(balls):
+        v = (b.velocity.x, b.velocity.y)
+        if prev is not None:
+            dv = math.hypot(v[0] - prev[i][0] - gravity[0] * frame_dt,
+                            v[1] - prev[i][1] - gravity[1] * frame_dt)
+            if dv > threshold:
+                events.append(("bounce", i, min(1.0, 0.35 + dv / 900)))
+        now.append(v)
+    return events, now
+SLOWMO_S = 1.2
+# délai minimal entre deux sons d'un même type (évite la bouillie sonore)
+SFX_GAPS = {"bounce": 0.07, "pop": 0.11, "hit": 0.05, "clash": 0.12, "shatter": 0.1}           # les dernières secondes avant la victoire passent au ralenti x0.5
 
 
 class Game(ABC):
@@ -82,7 +103,11 @@ class Game(ABC):
         end = data["end_frame"]
         last = len(data["frames"]) - 1
         banners = data.get("banners", [])
+        sfx = data.get("sfx", {})
+        banner_frames = {b[0] for b in banners}
         clock = [0]
+        self.soundtrack = st = Soundtrack(random.Random(self.rng.random()))
+        now = lambda: clock[0] / FPS
 
         def frame(idx, leader):
             self.draw_frame(surf, data, idx)
@@ -94,6 +119,7 @@ class Game(ABC):
             writer.write(surf)
             clock[0] += 1
 
+        st.add(0.05, "whoosh")
         for f in range(int(INTRO_S * FPS)):
             frame(0, None)
             hud.intro(surf, p, self.subtitle, f, fx_)
@@ -102,15 +128,26 @@ class Game(ABC):
         for f in range(n):
             frame(0, None)
             step = f / n * 3
+            if f % (n // 3) == 0:
+                st.add(now(), "beep")
             hud.countdown(surf, p, 3 - int(step), step - int(step))
             out()
+        st.add(now(), "go")
         slow_from = end - int(SLOWMO_S * FPS)
         for idx in range(last + 1):
             frame(idx, self.leader(data, idx) if idx < end else winner)
+            for kind, team, vol in sfx.get(idx, []):
+                st.add(now(), kind, team, vol, min_gap=SFX_GAPS.get(kind, 0.06))
+            if idx in banner_frames:
+                st.add(now(), "whoosh", volume=0.6)
+            if idx == end:
+                st.add(now(), "finish")
             out()
             if slow_from <= idx <= end:      # ralenti : chaque image est montrée 2 fois
                 out()
+        st.add(now(), "fanfare")
         for f in range(int(OUTRO_S * FPS)):
             frame(last, winner)
             hud.outro(surf, fx_, p, winner, f)
             out()
+        self.duration = now()

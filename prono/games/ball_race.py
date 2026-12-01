@@ -15,7 +15,7 @@ import pymunk
 from .. import fx
 from ..hud import SAFE_LEFT, SAFE_RIGHT, team_labels
 from ..video import FPS, HEIGHT, WIDTH, draw_text
-from .base import Game
+from .base import Game, detect_bounces
 
 LEFT, RIGHT = SAFE_LEFT, SAFE_RIGHT
 VIEW_TOP = 330                    # le parcours s'affiche de y=330 jusqu'en bas de l'écran
@@ -182,6 +182,7 @@ class BallRace(Game):
         winner = finish = None
         leader, changes, last_change = None, [], -999
         stuck = [0, 0]
+        sfx, vel = {}, None
         for f in range(int(MAX_RACE_S * FPS) + FPS):
             for _ in range(SUBSTEPS):
                 space.step(dt)
@@ -191,6 +192,10 @@ class BallRace(Game):
                 if stuck[i] > FPS and winner is None:
                     b.velocity = (rng.uniform(-260, 260), rng.uniform(-320, -180))
                     stuck[i] = 0
+            if not raw:
+                ev, vel = detect_bounces(vel, balls, space.gravity, 1 / FPS)
+                if ev and winner is None:
+                    sfx[f] = ev
             ys = [b.position.y for b in balls]
             frames.append(([(b.position.x, b.position.y) for b in balls], [s.angle for s in spinners]))
             if winner is None:
@@ -228,7 +233,7 @@ class BallRace(Game):
                 if all(abs(f - b[0]) > 2 * FPS for b in banners):
                     banners.append((f, "DERNIÈRE LIGNE DROITE", self.palette.accent))
                 break
-        return winner, {"frames": frames, "end_frame": finish, "banners": banners}
+        return winner, {"frames": frames, "end_frame": finish, "banners": banners, "sfx": sfx}
 
     def leader(self, data, idx):
         (a, b), _ = data["frames"][idx]

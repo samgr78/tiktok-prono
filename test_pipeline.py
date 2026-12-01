@@ -118,7 +118,7 @@ def main():
     step(f"5. Génération de la vidéo : {fx.home} vs {fx.away}")
     from prono.games import GAMES
     from prono.palette import random_palette
-    from prono.video import VideoWriter
+    from prono.render import make_video
 
     out_dir = Path("output/test")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -127,25 +127,24 @@ def main():
     game = GAMES[game_name](fx, random_palette(rng), rng)
     path = out_dir / f"{fx.id}_{game_name}.mp4"
     t0 = time.time()
-    writer = VideoWriter(str(path))
-    try:
-        winner = game.run(writer)
-    finally:
-        writer.close()
-    print(f"  {OK} rendu en {time.time() - t0:.0f}s — prono : {(fx.home, fx.away)[winner]}")
+    winner = make_video(game, path)
+    print(f"  {OK} rendu en {time.time() - t0:.0f}s — vainqueur : {(fx.home, fx.away)[winner]}")
 
     # 6. Vérification du fichier ----------------------------------------------
     step("6. Vérification du MP4")
     probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=width,height",
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height",
          "-of", "json", str(path)], capture_output=True, text=True)
     info = json.loads(probe.stdout or "{}")
-    stream = (info.get("streams") or [{}])[0]
+    streams = info.get("streams") or []
+    stream = next((s for s in streams if s.get("codec_type") == "video"), {})
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
     duration = float(info.get("format", {}).get("duration", 0))
     if (stream.get("width"), stream.get("height")) != (1080, 1920) or duration < 5:
         fail(f"vidéo invalide : {stream} / {duration:.1f}s")
     size_mb = path.stat().st_size / 1e6
-    print(f"  {OK} 1080x1920, {duration:.1f}s, {size_mb:.1f} Mo")
+    print(f"  {OK} 1080x1920, {duration:.1f}s, {size_mb:.1f} Mo, "
+          f"{'avec son' if has_audio else 'SANS SON (voir message ♪ plus haut)'}")
 
     from main import caption
     print(f"\n\033[1mTout fonctionne !\033[0m Vidéo : {path.resolve()}")

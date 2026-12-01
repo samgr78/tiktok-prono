@@ -14,7 +14,7 @@ import pymunk
 from .. import fx
 from ..hud import SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, team_labels
 from ..video import FPS, WIDTH, draw_text
-from .base import Game
+from .base import Game, detect_bounces
 
 CX = WIDTH // 2
 CY = (SAFE_TOP + SAFE_BOTTOM) // 2 + 50
@@ -105,6 +105,7 @@ class RingEscape(Game):
         dt = 1 / (FPS * SUBSTEPS)
         radii = [r["r"] for r in self.rings]
         level = [0, 0]                    # anneaux franchis par chaque balle
+        sfx, vel = {}, None
         broken = [None] * N_RINGS          # (image, équipe) quand l'anneau se brise
         frames, winner, end = [], None, None
         lead, changes, last_change, banners = None, [], -999, []
@@ -120,9 +121,14 @@ class RingEscape(Game):
                     if broken[k] is None:      # premier passage : l'anneau se brise
                         broken[k] = (f, i)
                         space.remove(rings[k][0], *rings[k][1])
+                        sfx.setdefault(f, []).append(("shatter", i, 1.0))
                         if k == N_RINGS - 2 and not raw:
                             banners.append((f, "DERNIER ANNEAU !", self.palette.accent))
                     level[i] += 1
+            if not raw and winner is None:
+                ev, vel = detect_bounces(vel, balls, space.gravity, 1 / FPS)
+                if ev:
+                    sfx.setdefault(f, []).extend(ev)
             frames.append(([(b.position.x, b.position.y) for b in balls],
                            [body.angle for body, _ in rings], tuple(level)))
             if winner is None:
@@ -150,7 +156,8 @@ class RingEscape(Game):
             return None, None
         banners += [(f, f"{labels[t]} PASSE DEVANT !", colors[t]) for f, t in changes
                     if all(abs(f - b[0]) > 2 * FPS for b in banners) and end - f > 2 * FPS]
-        return winner, {"frames": frames, "end_frame": end, "broken": broken, "banners": banners}
+        return winner, {"frames": frames, "end_frame": end, "broken": broken, "banners": banners,
+                        "sfx": sfx}
 
     def leader(self, data, idx):
         balls, _, level = data["frames"][idx]
