@@ -239,7 +239,15 @@ class BallBattle(Game):
             return None, None
         if hp[winner] > 50 or lead_changes < 1:      # suspense
             return None, None
-        return winner, {"frames": frames, "end_frame": end, "banners": banners}
+        # Sons : coups (plus forts selon les dégâts) et clashs
+        sfx = {}
+        for f, fr in enumerate(frames):
+            for ev in fr[3]:
+                if ev[0] == "clash":
+                    sfx.setdefault(f, []).append(("clash", None, 0.9))
+                else:
+                    sfx.setdefault(f, []).append(("hit", ev[4], min(1.0, 0.5 + ev[3] / 40)))
+        return winner, {"frames": frames, "end_frame": end, "banners": banners, "sfx": sfx}
 
     def leader(self, data, idx):
         a, b = data["frames"][idx][2]

@@ -103,7 +103,17 @@ class ColorWar(Game):
         banners = [(final, f"{FINAL_S} SECONDES !", self.palette.accent)]
         banners += [(f, f"{labels[t]} REPREND LA TÊTE !", colors[t]) for f, t in changes
                     if f > 3 * FPS and all(abs(f - b[0]) > 2 * FPS for b in banners)]
-        return winner, {"frames": frames, "end_frame": len(frames) - 1, "banners": banners}
+        # Sons : un « pop » par équipe quand elle capture des cases, tic-tac final
+        sfx = {}
+        for f, (_, _, flips) in enumerate(frames):
+            for team in (0, 1):
+                n = sum(1 for fl in flips if fl[2] == team)
+                if n:
+                    sfx.setdefault(f, []).append(("pop", team, min(1.0, 0.4 + 0.15 * n)))
+        for sec in range(FINAL_S, 0, -1):
+            f = int((DURATION_S - sec) * FPS)
+            sfx.setdefault(f, []).append(("tick", None, 1.0))
+        return winner, {"frames": frames, "end_frame": len(frames) - 1, "banners": banners, "sfx": sfx}
 
     def leader(self, data, idx):
         a, b = data["frames"][idx][1]
