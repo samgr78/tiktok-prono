@@ -3,7 +3,8 @@
 Génère automatiquement des vidéos de mini-jeux pour les matchs les plus suivis des
 5 grands championnats (Ligue 1, Premier League, La Liga, Serie A, Bundesliga)
 et de la Ligue des champions,
-puis les programme sur TikTok et YouTube Shorts, chacune le jour de son match.
+puis les programme sur TikTok (par défaut ; YouTube possible via `PLATFORMS`),
+chacune le jour de son match.
 
 Pour chaque match, deux équipes s'affrontent dans un mini-jeu physique (course de
 billes, évasion d'anneaux, guerre de territoire, combat de balles armées). Le

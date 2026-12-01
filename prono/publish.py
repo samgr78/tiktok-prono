@@ -30,6 +30,12 @@ class ZernioError(RuntimeError):
     pass
 
 
+def wanted_platforms() -> set[str]:
+    """Plateformes visées, réglables dans le .env : PLATFORMS=tiktok (défaut) ou tiktok,youtube."""
+    raw = os.environ.get("PLATFORMS", "tiktok")
+    return {p.strip().lower() for p in raw.split(",") if p.strip()} & {"tiktok", "youtube"}
+
+
 def _id_of(value):
     """Zernio renvoie parfois un identifiant seul, parfois l'objet complet ({"_id": …, "name": …})."""
     if isinstance(value, dict):
@@ -62,13 +68,14 @@ class Zernio:
 
     # ---------------------------------------------------------------- comptes
     def accounts(self) -> dict[str, dict]:
-        """Comptes TikTok et YouTube connectés (IDs forçables via le .env)."""
+        """Comptes connectés pour les plateformes de PLATFORMS (IDs forçables via le .env)."""
         data = self._call("GET", "/accounts")
+        wanted = wanted_platforms()
         found = {}
         for acc in data.get("accounts", []):
-            if acc.get("isActive", True) and acc.get("platform") in ("tiktok", "youtube"):
+            if acc.get("isActive", True) and acc.get("platform") in wanted:
                 found.setdefault(acc["platform"], {**acc, "_id": _id_of(acc.get("_id"))})
-        for platform in ("tiktok", "youtube"):
+        for platform in wanted:
             forced = os.environ.get(f"ZERNIO_{platform.upper()}_ACCOUNT_ID")
             if forced:
                 match = [a for a in data.get("accounts", []) if a.get("_id") == forced]
@@ -196,7 +203,7 @@ def publish_range(out: Path, start: dt.date, days: int, dry_run=False) -> int:
     client = None if dry_run else Zernio()
     accounts = {} if dry_run else client.accounts()
     if not dry_run:
-        missing = {"tiktok", "youtube"} - set(accounts)
+        missing = wanted_platforms() - set(accounts)
         if missing:
             print(f"  ! Compte(s) non connecté(s) sur Zernio : {', '.join(sorted(missing))}")
     total = 0
